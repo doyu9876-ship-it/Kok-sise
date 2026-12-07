@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>콕시세 셔틀콕 가격 알리미</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 동호인 단톡방처럼 짧고 단호하게 — "지금 사도 되나?"에 바로 답한다
+   IDEA: 배드민턴 코트 위에 깔린 주식 시세판. 콕 한 통 = 한 종목
+   PICTURE: 코트 라인 위 시세 전광판 + 깃털 16개짜리 셔틀콕 일러스트
+   COLOUR/TYPE: 코트 그린 필드, 깃털 화이트, 코르크 오렌지 포인트 / Gothic A1 800~900
+   LAYOUT: 히어로(지표+콕) → 현황판(필터·카드) → 상세(그래프·알림) → 박스 계산기 → 종류 가이드 → 시장 이슈 → 푸터 */
+:root{color-scheme:light dark;--court:light-dark(#0e5a44,#0a3d2f);--court2:light-dark(#127055,#0e4a39);--bg:light-dark(#f4f6f2,#0c1512);--card:light-dark(#fff,#13211c);--ink:light-dark(#10201a,#e8f0eb);--mute:light-dark(#5b6b64,#93a69d);--line:light-dark(#dde4df,#24352e);--cork:#e8792b;--low:light-dark(#0b7a4b,#4fd69a);--high:light-dark(#c4332b,#ff7a6e);--mid:light-dark(#8a6d12,#e5c35a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gothic A1",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.1;text-wrap:balance;margin:0}h2{font-size:clamp(26px,3.4vw,38px);font-weight:900}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px}
+:focus-visible{outline:3px solid var(--cork);outline-offset:2px}
+.fig{position:relative;min-height:260px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+nav{position:sticky;top:0;z-index:5;background:var(--court);color:#fff;border-bottom:2px solid rgba(255,255,255,.85)}
+nav .wrap{display:flex;align-items:center;gap:18px;padding:10px max(5vw,16px);flex-wrap:wrap}
+.logo{font-weight:900;font-size:21px;display:flex;gap:8px;align-items:center;color:#fff;text-decoration:none}
+.logo b{color:var(--cork)}
+nav .links{display:flex;gap:4px;overflow-x:auto;margin-left:auto}
+nav .links a{color:#fff;text-decoration:none;padding:10px 12px;border-radius:8px;white-space:nowrap;font-weight:600;font-size:15px}
+nav .links a:hover{background:rgba(255,255,255,.14)}
+</style>
+<nav><div class="wrap">
+  <a class="logo" href="#top"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M7 3h12l-3 15h-6z" fill="#fff"/><circle cx="13" cy="21" r="4" fill="#e8792b"/></svg>콕<b>시세</b></a>
+  <div class="links"><a href="#board">실시간 현황판</a><a href="#calc">박스 계산기</a><a href="#guide">셔틀콕 도감</a><a href="#news">시장 이슈</a></div>
+</div></nav>
+
+<style>
+.hero{background:var(--court);color:#fff;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:18px max(3vw,10px);border:3px solid rgba(255,255,255,.22);border-radius:4px;pointer-events:none}
+.hero::after{content:"";position:absolute;left:50%;top:18px;bottom:18px;border-left:3px solid rgba(255,255,255,.22)}
+.hero .wrap{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px;align-items:center}
+.hero h1{font-size:clamp(34px,5vw,52px);font-weight:900;line-height:1.05}
+.hero p{font-size:17px;max-width:34em;opacity:.9;margin:14px 0 24px}
+.tick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tick div{background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:12px 14px}
+.tick small{display:block;font-size:13px;opacity:.8}.tick strong{font-size:clamp(20px,2.6vw,28px);font-weight:900}
+.tick em{font-style:normal;font-size:13px;color:#ffd2a8}
+.cock{width:100%;max-width:420px;justify-self:center;filter:drop-shadow(0 22px 30px rgba(0,0,0,.35));animation:float 5s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-10px) rotate(-3deg)}}
+@media(max-width:760px){.hero .wrap{grid-template-columns:1fr}.cock{max-width:220px;order:-1}.hero::after{display:none}.tick{grid-template-columns:1fr 1fr 1fr}}
+@media(max-width:420px){.tick{grid-template-columns:1fr}}
+</style>
+<header class="hero band" id="top"><div class="wrap">
+  <div>
+    <h1>셔틀콕, 지금 사도 될까?<br>시세 보고 저점에 쟁이세요</h1>
+    <p>요넥스·KBB·빅터·강산연 등 인기 셔틀콕의 현재가를 평시가와 비교해 저점·고점을 알려드립니다. 개당 가격, 박스 단가, 용도별 추천까지 한 번에.</p>
+    <div class="tick" id="tick"></div>
+  </div>
+  <svg class="cock" viewBox="0 0 300 340" role="img" aria-label="셔틀콕 일러스트">
+    <defs>
+      <linearGradient id="fe" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe7e2"/></linearGradient>
+      <radialGradient id="co" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#f6a35a"/><stop offset="1" stop-color="#b9561a"/></radialGradient>
+      <path id="fth" d="M0 0 C-9 -40 -11 -120 -6 -190 L6 -190 C11 -120 9 -40 0 0Z"/>
+    </defs>
+    <g transform="translate(150 270)">
+      <g fill="url(#fe)" stroke="#b9c7bf" stroke-width="1.2" id="fan"></g>
+      <path d="M-78 -150 Q0 -128 78 -150" fill="none" stroke="#e8792b" stroke-width="4"/>
+      <path d="M-56 -70 Q0 -55 56 -70" fill="none" stroke="#e8792b" stroke-width="3"/>
+      <rect x="-40" y="-10" width="80" height="18" rx="4" fill="#1d1d1d"/>
+      <path d="M-40 8 h80 v6 a40 40 0 0 1 -80 0z" fill="url(#co)"/>
+      <ellipse cx="0" cy="40" rx="70" ry="8" fill="rgba(0,0,0,.25)"/>
+    </g>
+  </svg>
+</div></header>
+
+<style>
+.board h2{margin-bottom:6px}.lede{color:var(--mute);margin:0 0 20px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;cursor:pointer;font-weight:600}
+.chip[aria-pressed=true]{background:var(--court);border-color:var(--court);color:#fff}
+.bar select,.bar input{border:1.5px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+.bar input{flex:1 1 180px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;cursor:pointer;text-align:left;color:var(--ink);display:flex;flex-direction:column;gap:6px;transition:transform .15s,box-shadow .15s}
+.card:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.card .br{font-size:13px;color:var(--mute);font-weight:600}.card h3{font-size:19px;font-weight:800}
+.card .spec{font-size:13px;color:var(--mute)}
+.card .pr{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:4px}
+.card .pr strong{font-size:24px;font-weight:900}
+.card .unit{font-size:14px;color:var(--mute)}
+.sig{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;padding:3px 10px;border-radius:999px;width:max-content}
+.sig.low{background:color-mix(in srgb,var(--low) 14%,transparent);color:var(--low)}
+.sig.mid{background:color-mix(in srgb,var(--mid) 16%,transparent);color:var(--mid)}
+.sig.wait{background:color-mix(in srgb,var(--mute) 14%,transparent);color:var(--mute)}
+.sig.high{background:color-mix(in srgb,var(--high) 14%,transparent);color:var(--high)}
+.tags{display:flex;flex-wrap:wrap;gap:4px}.tags span{font-size:13px;background:color-mix(in srgb,var(--court) 9%,transparent);padding:2px 8px;border-radius:6px}
+.grade{font-weight:900;color:var(--cork)}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+.empty{padding:40px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:16px}
+</style>
+<section class="band board" id="board"><div class="wrap">
+  <h2>셔틀콕 리딩방 실시간 현황판</h2>
+  <p class="lede">1타(12개) 기준 현재가와 평시가를 비교합니다. 카드를 누르면 가격 그래프와 목표가 알림이 열려요.</p>
+  <div class="bar">
+    <div id="uses" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+    <select id="sort" aria-label="정렬"><option value="sig">저점순</option><option value="unit">개당가 낮은순</option><option value="price">현재가 낮은순</option><option value="grade">등급순</option></select>
+    <input id="q" type="search" placeholder="모델명 검색 (예: KBB, AS-20)" aria-label="모델명 검색">
+  </div>
+  <div class="grid" id="grid"></div>
+  <p class="note" id="meta">시세를 불러오는 중…</p>
+</div></section>
+
+<style>
+.dlg{position:fixed;inset:0;z-index:20;background:rgba(5,20,14,.55);display:none;align-items:flex-end;justify-content:center;padding:16px}
+.dlg.on{display:flex}
+.sheet{background:var(--card);color:var(--ink);border-radius:20px;width:min(760px,100%);max-height:92vh;overflow:auto;padding:22px}
+.sheet header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.x{border:0;background:var(--bg);color:var(--ink);width:44px;cursor:pointer;font-size:20px}
+.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.kv div{background:var(--bg);border-radius:12px;padding:10px}.kv small{display:block;font-size:13px;color:var(--mute)}.kv b{font-size:18px}
+.advice{border-left:4px solid var(--cork);background:color-mix(in srgb,var(--cork) 8%,transparent);padding:12px 14px;border-radius:8px;margin:12px 0}
+.alarm{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.alarm input{flex:1 1 160px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px}
+.btn{background:var(--cork);color:#fff;border:0;padding:0 18px;font-weight:800;cursor:pointer}
+.mine{font-size:14px;color:var(--mute);margin-top:8px}
+.offers{list-style:none;padding:0;margin:14px 0 0}.offers li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.offers a{color:var(--court);font-weight:800;text-decoration:none;padding:8px 0}.offers li:first-child b{color:var(--cork)}
+@media(max-width:560px){.kv{grid-template-columns:1fr 1fr}}
+</style>
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dTitle"><div class="sheet">
+  <header><div><div class="br" id="dBrand" style="color:var(--mute);font-weight:600"></div><h2 id="dTitle" style="font-size:26px"></h2></div><button class="x" id="dClose" aria-label="닫기">✕</button></header>
+  <div class="kv" id="dKv"></div>
+  <div class="fig"><svg id="chart"></svg></div>
+  <div class="advice" id="dAdv"></div>
+  <div id="dDesc"></div>
+  <div id="dOffers"></div>
+  <div class="alarm"><input id="target" type="number" inputmode="numeric" placeholder="목표가 입력 (원)" aria-label="목표가"><button class="btn" id="setA">목표가 알림 설정</button></div>
+  <div class="mine" id="mine"></div>
+</div></div>
+
+<style>
+.calc{background:var(--court2);color:#fff}
+.calc .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.calc label{display:block;font-weight:600;margin:14px 0 6px}
+.calc select,.calc input{width:100%;border:0;padding:0 12px;background:#fff;color:#10201a}
+.res{background:rgba(0,0,0,.25);border-radius:18px;padding:22px}
+.res .big{font-size:clamp(34px,5vw,52px);font-weight:900;line-height:1}
+.res ul{list-style:none;padding:0;margin:16px 0 0}.res li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.18)}
+@media(max-width:760px){.calc .wrap{grid-template-columns:1fr}}
+</style>
+<section class="band calc" id="calc"><div class="wrap">
+  <div>
+    <h2>우리 클럽, 박스로 사면 얼마나 아낄까?</h2>
+    <p style="opacity:.88">동호회 총무님을 위한 계산기. 한 달 소모량을 넣으면 1타 구매와 25타 박스 구매의 차이를 보여드려요.</p>
+    <label for="cModel">셔틀콕 모델</label><select id="cModel"></select>
+    <label for="cUse">한 달 사용량 (타)</label><input id="cUse" type="number" min="1" value="20" inputmode="numeric">
+  </div>
+  <div class="res" aria-live="polite">
+    <div style="opacity:.85">박스 구매 시 연간 절약액</div>
+    <div class="big num" id="cSave">-</div>
+    <ul id="cList"></ul>
+  </div>
+</div></section>
+
+<style>
+.guide .types{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:20px 0 30px}
+.type{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.type h3{font-size:20px;font-weight:800;margin-bottom:6px}.type p{margin:0;color:var(--mute);font-size:15px}
+.meter{height:8px;border-radius:4px;background:var(--line);margin:4px 0 10px;overflow:hidden}.meter i{display:block;height:100%;background:var(--cork)}
+.type dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px;margin:10px 0 0}.type dt{color:var(--mute)}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden}
+th,td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:14px;color:var(--mute);font-weight:600}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<section class="band guide" id="guide"><div class="wrap">
+  <h2>셔틀콕 도감 — 뭐가 다른 건데?</h2>
+  <p class="lede" style="color:var(--mute)">깃털 재질이 가격과 수명을 정하고, 속도 번호가 계절을 정합니다.</p>
+  <div class="types" id="types"></div>
+  <h3 style="font-size:22px;font-weight:800;margin-bottom:12px">속도 번호 고르는 법</h3>
+  <table class="stack">
+    <thead><tr><th>속도 번호</th><th>언제 쓰나</th><th>이유</th></tr></thead>
+    <tbody>
+      <tr><td>76 · 77</td><td>여름, 따뜻한 체육관</td><td>공기가 가벼워 콕이 멀리 나가므로 느린 콕으로 맞춥니다</td></tr>
+      <tr><td>78</td><td>봄·가을, 대부분의 실내 코트</td><td>가장 무난한 표준 속도</td></tr>
+      <tr><td>79</td><td>겨울, 난방 약한 체육관</td><td>차갑고 무거운 공기에서도 비거리가 나오도록 빠른 콕을 씁니다</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<style>
+.news{background:var(--card);border-top:1px solid var(--line)}
+.ncols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:20px}
+.ncols article{border-top:4px solid var(--court);padding-top:12px}.ncols h3{font-size:18px;font-weight:800;margin-bottom:6px}.ncols p{margin:0;color:var(--mute);font-size:15px}
+.ncols a{color:var(--court);font-weight:600;font-size:14px}
+footer{background:var(--court);color:#fff;font-size:14px}footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+</style>
+<section class="band news" id="news"><div class="wrap">
+  <h2>시장 이슈 — 콕값은 왜 오르나</h2>
+  <div class="ncols">
+    <article><h3>중국발 깃털 대란</h3><p>콕 1개에 깃털 16개가 들어갑니다. 조류인플루엔자와 중국 내 오리·거위 사육 감소로 깃털값이 20~40% 뛰었고, 일본 주요 업체는 2년 새 콕값을 25~30% 올렸습니다.</p><a href="https://biz.sbs.co.kr/amp/article/20000324242">SBS Biz 기사</a></article>
+    <article><h3>합성 셔틀콕의 등장</h3><p>BWF가 2026년 4월부터 일부 국제대회에서 합성 셔틀콕 시험 사용을 승인했습니다. 내구성·가격은 장점, 타구감은 아직 숙제입니다.</p><a href="https://sports.khan.co.kr/article/202604090724003">스포츠경향 기사</a></article>
+    <article><h3>2026년, 진정 국면?</h3><p>고가 재고가 소진되고 원자재 가격이 내려가며 해외에선 가격 안정 신호가 나온다는 업계 분석도 있습니다. 저점 매수 타이밍을 노릴 때입니다.</p><a href="https://delofeather.com/shuttlecock-price-trend-2026-are-prices-finally-going-down.html">업계 분석</a></article>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+  <div><strong>콕시세</strong> · 셔틀콕 가격 알리미 (프로토타입)</div>
+  <div>이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.<br>가격은 수집 시점 기준 참고용이며 실제 판매가와 다를 수 있습니다.</div>
+</div></footer>
+
+<script src="app.js"></script>
+</body>
+</html>
