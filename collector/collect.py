@@ -69,7 +69,7 @@ def search(query):
     """쿠팡 검색 결과를 공통 형식 [{title, lprice, mallName, link}] 으로 돌려준다."""
     if MOCK:
         return mock_search(query)
-    q = urllib.parse.urlencode({"keyword": query, "limit": 10, "subId": SUB_ID}, quote_via=urllib.parse.quote)
+    q = urllib.parse.urlencode({"keyword": query, "limit": 10, "subId": SUB_ID, "imageSize": "300x300"}, quote_via=urllib.parse.quote)
     req = urllib.request.Request(f"{CP_HOST}{CP_PATH}?{q}", headers={
         "Authorization": cp_auth("GET", CP_PATH, q), "Content-Type": "application/json;charset=UTF-8"})
     try:
@@ -92,7 +92,8 @@ def search(query):
     for it in (body.get("data") or {}).get("productData", []):
         items.append({"title": it.get("productName", ""), "lprice": it.get("productPrice", 0),
                       "mallName": "쿠팡 로켓배송" if it.get("isRocket") else "쿠팡",
-                      "link": it.get("productUrl", ""), "pid": it.get("productId")})
+                      "link": it.get("productUrl", ""), "pid": it.get("productId"),
+                      "image": it.get("productImage", "")})
     return items
 
 
@@ -142,7 +143,7 @@ def match(item, cfg, qty, ref):
     lo, hi = (0.55, 1.6) if q is not None else (0.7, 1.35)
     if not (ref * lo <= price <= ref * hi):
         return None
-    return {"price": price, "mall": item.get("mallName") or "", "title": title,
+    return {"price": price, "mall": item.get("mallName") or "", "title": title, "image": item.get("image") or "",
             "link": item.get("link") or "", "qtyKnown": q is not None}
 
 
@@ -239,7 +240,7 @@ def run(backfill=0):
         done += 1
         if offers:
             record(hist, key, offers[0]["price"], d)
-            offers_all[key] = {"date": d, "list": [{k: o[k] for k in ("price", "mall", "link")} for o in offers]}
+            offers_all[key] = {"date": d, "list": [{k: o[k] for k in ("price", "mall", "link", "image", "title")} for o in offers]}
             print(f"  {query}: {offers[0]['price']:,}원 (후보 {len(offers)}개)")
         else:
             failed.append(key)
@@ -271,6 +272,7 @@ def run(backfill=0):
         age = (datetime.fromisoformat(d) - datetime.fromisoformat(series[-1][0])).days
         pub = {k: cfg[k] for k in ("id", "brand", "model", "qty", "mat", "use", "spd", "grade", "tags", "desc")}
         pub.update({"price": price, "unit": round(price / cfg["qty"]), **st, "offers": of.get("list", []),
+                    "image": next((o.get("image") for o in of.get("list", []) if o.get("image")), ""),
                     "checked": series[-1][0], "stale": age > 2, "box": box, "history": series[-365:],
                     "newLow": st.get("signal") == "low" and prev_sig.get(key) != "low"})
         out.append(pub)
@@ -315,7 +317,7 @@ def mock_search(query):
         p = int(ref * bias * _rng.uniform(0.98, 1.12) / 10) * 10
         label = "25타 한박스" if is_box else (f"1타 {cfg['qty']}개입" if cfg["qty"] == 12 else f"{cfg['qty']}개입")
         items.append({"title": f"{name} 셔틀콕 {label}", "lprice": p, "mallName": m,
-                      "link": f"https://link.coupang.com/a/mock{len(items)}?q=" + urllib.parse.quote(query)})
+                      "link": f"https://link.coupang.com/a/mock{len(items)}?q=" + urllib.parse.quote(query), "image": ""})
     # 잡음: 다른 수량, 엉뚱한 상품
     items.append({"title": f"{name} 셔틀콕 5타 60개", "lprice": ref * 5, "mallName": "쿠팡", "link": ""})
     items.append({"title": f"{name} 키링 열쇠고리", "lprice": 3900, "mallName": "쿠팡", "link": ""})

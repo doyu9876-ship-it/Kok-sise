@@ -3,6 +3,10 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>n==null?'-':Math.round(n).toLocaleString('ko-KR')+'원';
 const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
+// 상품 사진: 없거나 못 불러오면 셔틀콕 그림으로 대신한다
+const PH=`<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M18 8h24l-6 30H24z" fill="currentColor" opacity=".25"/><circle cx="30" cy="45" r="8" fill="#e8792b" opacity=".7"/></svg>`;
+const pic=(p,cls)=>`<div class="${cls}">${safeUrl(p.image)?`<img src="${esc(safeUrl(p.image))}" alt="${esc(p.brand+' '+p.model)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createRange().createContextualFragment(window.KOK_PH))">`:PH}</div>`;
+window.KOK_PH=PH;
 
 // 셔틀콕 일러스트 깃털
 let f='';for(let i=-7;i<=7;i+=2)f+=`<use href="#fth" transform="rotate(${i*3.2}) scale(1 ${1-Math.abs(i)*.012})"/>`;$('fan').innerHTML=f;
@@ -41,6 +45,7 @@ function render(){
   const L=P.filter(p=>(use=='전체'||p.use==use)&&(!t||(p.brand+' '+p.model).toLowerCase().includes(t)));
   L.sort((a,b)=>k=='unit'?a.unit-b.unit:k=='price'?a.price-b.price:k=='grade'?a.grade.localeCompare(b.grade):(SIG[a.signal][2]-SIG[b.signal][2])||(vsAvg(a)-vsAvg(b)));
   $('grid').innerHTML=L.length?L.map(p=>{const s=SIG[p.signal]||SIG.collecting,d=Math.round(vsAvg(p)*100);return `<button class="card" data-id="${esc(p.id)}">
+    ${pic(p,'thumb')}
     <span class="br">${esc(p.brand)} · ${esc(p.mat)} · ${esc(p.use)}</span><h3>${esc(p.model)}</h3>
     <span class="sig ${s[0]}">${s[1]}</span>
     <div class="pr"><strong class="num">${won(p.price)}</strong><span class="unit num">개당 ${won(p.unit)}</span></div>
@@ -59,7 +64,8 @@ function open(p){
   $('dBrand').textContent=`${p.brand} · ${p.mat} · ${p.spd}`;$('dTitle').textContent=p.brand+' '+p.model;
   $('dKv').innerHTML=[['현재가',won(p.price)],['1년 평균',won(p.avg)],['1년 최저',won(p.min)],['1년 최고',won(p.max)]].map(x=>`<div><small>${x[0]}</small><b class="num">${x[1]}</b></div>`).join('');
   const s=p.signal;
-  $('dAdv').innerHTML=`<b>콕시세 구매 제안</b><br>${s=='low'?'최근 1년 중 싼 편(하위 20%)입니다. 클럽 재고가 있다면 지금 쟁여두세요.':s=='high'?'최근 1년 중 비싼 편(상위 20%)입니다. 급하지 않다면 잠시 기다리세요.':s=='mid'?'평소 가격대입니다. 필요한 만큼만 사세요.':`가격 이력을 모으는 중입니다(${p.days||0}일). 2주가 지나면 저점·고점을 알려드려요.`}`+(p.low?`<br>저점선 <b class="num">${won(p.low)}</b> 이하 · 고점선 <b class="num">${won(p.high)}</b> 이상`:'')+(p.box?`<br>25타 박스 최저: <b class="num">${won(p.box.price)}</b> (개당 ${won(p.box.unit)})`:'');
+  $('dAdv').innerHTML=`<b>콕시세 구매 제안</b><br>${s=='low'?'최근 1년 중 싼 편(하위 20%)입니다. 클럽 재고가 있다면 지금 쟁여두세요.':s=='high'?'최근 1년 중 비싼 편(상위 20%)입니다. 급하지 않다면 잠시 기다리세요.':s=='mid'?'평소 가격대입니다. 필요한 만큼만 사세요.':`가격 이력을 모으는 중입니다(${p.days||0}일). 2주가 지나면 저점·고점을 알려드려요.`}`+(p.low&&s!='collecting'?`<br>저점선 <b class="num">${won(p.low)}</b> 이하 · 고점선 <b class="num">${won(p.high)}</b> 이상`:'')+(p.box?`<br>25타 박스 최저: <b class="num">${won(p.box.price)}</b> (개당 ${won(p.box.unit)})`:'');
+  $('dPic').innerHTML=pic(p,'dthumb');
   $('dDesc').textContent=p.desc||'';
   const of=p.offers||[];
   $('dOffers').innerHTML=of.length?`<h3 style="font-size:17px;margin-top:16px">최근 확인한 최저가 (${esc(p.checked||'')})</h3><ul class="offers">${of.map(o=>`<li><span>${esc(o.mall)}</span><b class="num">${won(o.price)}</b>${safeUrl(o.link)?`<a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener">구매하기</a>`:''}</li>`).join('')}</ul>`:'<p class="mine">오늘은 판매처를 확인하지 못해 마지막 수집 가격을 보여드려요.</p>';
