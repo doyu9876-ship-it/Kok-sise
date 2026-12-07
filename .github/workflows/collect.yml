@@ -1,0 +1,45 @@
+name: 셔틀콕 시세 수집
+
+on:
+  schedule:
+    # 매시간 13분. 1회에 검색 8번만 하므로 22개 검색이 약 3시간에 한 바퀴 돈다
+    - cron: "13 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 가격 수집
+        env:
+          COUPANG_ACCESS_KEY: ${{ secrets.COUPANG_ACCESS_KEY }}
+          COUPANG_SECRET_KEY: ${{ secrets.COUPANG_SECRET_KEY }}
+          COUPANG_SUB_ID: ${{ vars.COUPANG_SUB_ID }}
+        run: python collector/collect.py
+
+      - name: 저점 알림 (텔레그램, 선택)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: python collector/notify.py
+
+      - name: 데이터 커밋
+        run: |
+          git config user.name "kok-sise-bot"
+          git config user.email "kok-sise-bot@users.noreply.github.com"
+          git add docs/data
+          git diff --cached --quiet || git commit -m "시세 업데이트 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+          git push
