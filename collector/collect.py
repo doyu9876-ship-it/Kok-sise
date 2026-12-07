@@ -29,8 +29,8 @@ CALL_GAP = 4  # 검색 사이 간격(초)
 
 HISTORY_DAYS = 400   # 보관 기간
 MIN_DAYS_FOR_SIGNAL = 14  # 쿠팡(매일) 기록이 이보다 짧으면 '수집 중'
-MIN_WEB_POINTS = 4        # 다나와 최저가(주 1회 직접 입력) 기록이 이보다 적으면 '수집 중'
-# 다나와 최저가 입력표(구글 시트). '링크가 있는 모든 사용자: 뷰어'로 공유돼 있어야 읽을 수 있다.
+MIN_WEB_POINTS = 4        # 네이버 최저가(주 1회 직접 입력) 기록이 이보다 적으면 '수집 중'
+# 네이버 최저가 입력표(구글 시트). '링크가 있는 모든 사용자: 뷰어'로 공유돼 있어야 읽을 수 있다.
 SHEET_ID = os.environ.get("SHEET_ID") or "1-qp0YTz9WMSKL54liBU98lKO1DVjkE5-CJE0OOL9OU4"
 
 
@@ -197,7 +197,7 @@ def stats(series, current, min_n=MIN_DAYS_FOR_SIGNAL):
     return st
 
 
-# ---------- 다나와 최저가 입력표 ----------
+# ---------- 네이버 최저가 입력표 ----------
 def parse_date(t):
     """'2026-12-07', '2026. 12. 7', '2026/12/7', '12/7/2026' 모두 받아 'YYYY-MM-DD'로."""
     t = (t or "").strip()
@@ -317,7 +317,7 @@ def run(backfill=0):
     for key, *_ in todo[:done]:
         state["failCount"][key] = state["failCount"].get(key, 0) + 1 if key in failed else 0
 
-    # 다나와 최저가 입력표: 시트가 원본이라 매번 통째로 덮어쓴다 (못 읽으면 지난 기록 유지)
+    # 네이버 최저가 입력표: 시트가 원본이라 매번 통째로 덮어쓴다 (못 읽으면 지난 기록 유지)
     sheet = load_sheet()
     if sheet is not None:
         for k in [k for k in hist if k.endswith("@web")]:
@@ -361,7 +361,7 @@ def run(backfill=0):
         out.append(pub)
 
     latest = {"updated": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "mock": MOCK,
-              "source": "다나와 최저가(직접 확인) · 쿠팡", "products": out}
+              "source": "네이버 최저가(직접 확인) · 쿠팡", "products": out}
     os.makedirs(DATA, exist_ok=True)
     save(hist_path, hist)
     save(off_path, offers_all)

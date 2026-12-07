@@ -104,7 +104,7 @@ function hero(all){
     const d=s.n>=2&&Math.abs(s.pc)>=.05;
     const oth=top.filter(([p,x])=>p.id!=m.id&&x.rank<=2).slice(0,2);
     H.innerHTML=`<div class="htop"><span class="when">우리 클럽 콕 · ${esc(updated)}</span><button class="hlink" data-act="pick">변경</button></div>
-      <div class="mine1" data-id="${esc(m.id)}">${th(m)}<div><div class="n">${esc(m.brand)} ${esc(m.model)}</div><div class="s">${m.src=='web'?'인터넷 최저가':'쿠팡 판매가'} · 개당 ${won(m.unit)}${m.src=='web'&&m.coupang?` · 쿠팡 ${won(m.coupang.price)}`:''}</div></div></div>
+      <div class="mine1" data-id="${esc(m.id)}">${th(m)}<div><div class="n">${esc(m.brand)} ${esc(m.model)}</div><div class="s">${m.src=='web'?'네이버 최저가':'쿠팡 판매가'} · 개당 ${won(m.unit)}${m.src=='web'&&m.coupang?` · 쿠팡 ${won(m.coupang.price)}`:''}</div></div></div>
       <div class="mp"><div><div class="p num">${won(m.price)}</div><div class="c num ${d?(s.diff<0?'':'up'):'fl'}">${d?`${PER[days]} 평균보다 ${won(Math.abs(s.diff))} ${s.diff<0?'싸요':'비싸요'}`:`${PER[days]} 평균 수준이에요`}</div></div>${spark(s)}</div>
       <span class="verdict ${v[1]}">${v[0]}</span>
       ${o?`<a class="hcta cork" href="${esc(safeUrl(o.link))}" target="_blank" rel="sponsored noopener">쿠팡에서 ${won(o.price)}에 사기</a>`:''}
@@ -143,12 +143,12 @@ $('dClose').onclick=close;dlg.addEventListener('click',e=>{if(e.target==dlg)clos
 document.addEventListener('keydown',e=>{if(e.key=='Escape'){closePick();close()}});
 function open(p){if(!p)return;cur=p;fill(p);dlg.classList.add('on');document.body.style.overflow='hidden';$('sheet').scrollTop=0;requestAnimationFrame(draw)}
 function head(price,label){$('dPrice').textContent=won(price);$('dChg').innerHTML=label}
-const dnw=p=>'https://search.danawa.com/dsearch.php?query='+encodeURIComponent(p.query||(p.brand+' '+p.model));
+const dnw=p=>'https://search.shopping.naver.com/search/all?query='+encodeURIComponent(p.query||(p.brand+' '+p.model));
 function fill(p){
   const s=st(p);
   $('dPic').innerHTML=th(p);
   $('dPin').setAttribute('aria-pressed',p.id==mine);$('dPin').textContent=p.id==mine?'내 콕 ✓':'내 콕으로';$('dTitle').textContent=`${p.brand} ${p.model}`;$('dSub').textContent=`${p.mat} · ${p.spd} · ${p.qty}개입`;
-  $('dSrc').textContent=p.src=='web'?`인터넷 최저가 · 다나와 기준 · ${p.checked} 확인`:`쿠팡 판매가 · ${p.checked} 확인`;
+  $('dSrc').textContent=p.src=='web'?`네이버 최저가 기준 · ${p.checked} 확인`:`쿠팡 판매가 · ${p.checked} 확인`;
   head(p.price,chg(s,true));
   // 가격 범위 막대
   $('rTitle').textContent=`${PER[days]} 가격 범위`;
@@ -166,12 +166,12 @@ function fill(p){
   $('dTip').innerHTML=`<svg width="22" height="22" viewBox="0 0 24 24" style="flex:none;color:var(--court)" fill="currentColor"><circle cx="12" cy="12" r="10" opacity=".15"/><path d="M12 7v6M12 16.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><div>${tip}</div>`;
   $('dDesc').textContent=p.desc||'';
   const cp=p.coupang,gap=cp&&p.src=='web'?cp.price-p.price:null;
-  $('dInfo').innerHTML=[['개당 가격',won(p.unit)],cp&&p.src=='web'?['쿠팡 판매가',`${won(cp.price)}${gap?` (${gap>0?'+':'−'}${won(Math.abs(gap))})`:' (최저가와 같음)'}`]:null,[PER[days]+' 평균',won(s.avg)],s.rank<5?['저점 기준',won(s.p20)+' 이하']:null,p.box?['25타 박스',`${won(p.box.price)} · 개당 ${won(p.box.unit)}`]:null,['등급',p.grade],['가격 기준',p.src=='web'?'다나와 최저가 (직접 확인)':'쿠팡 판매가']].filter(Boolean).map(r=>`<li><span>${r[0]}</span><b class="num">${esc(r[1])}</b></li>`).join('');
+  $('dInfo').innerHTML=[['개당 가격',won(p.unit)],cp&&p.src=='web'?['쿠팡 판매가',`${won(cp.price)}${gap?` (${gap>0?'+':'−'}${won(Math.abs(gap))})`:' (최저가와 같음)'}`]:null,[PER[days]+' 평균',won(s.avg)],s.rank<5?['저점 기준',won(s.p20)+' 이하']:null,p.box?['25타 박스',`${won(p.box.price)} · 개당 ${won(p.box.unit)}`]:null,['등급',p.grade],['가격 기준',p.src=='web'?'네이버 최저가 (직접 확인)':'쿠팡 판매가']].filter(Boolean).map(r=>`<li><span>${r[0]}</span><b class="num">${esc(r[1])}</b></li>`).join('');
   const of=(p.offers||[]).filter(o=>safeUrl(o.link));
   $('dOffBlk').hidden=!of.length;
   $('dOffers').innerHTML=of.map(o=>`<a class="offer" href="${esc(safeUrl(o.link))}" target="_blank" rel="sponsored noopener"><span>${esc(o.title||o.mall)}</span><b class="num">${won(o.price)}</b><i>›</i></a>`).join('');
   const g2=of.length&&p.src=='web'?of[0].price-p.price:0;
-  $('cta').innerHTML=(of.length?`<a href="${esc(safeUrl(of[0].link))}" target="_blank" rel="sponsored noopener">쿠팡에서 ${won(of[0].price)}에 사기</a>`:'')+`<div class="ctasub">${of.length&&p.src=='web'?(g2>0?`인터넷 최저가보다 ${won(g2)} 비싸요 · `:'인터넷 최저가 수준이에요 · '):''}<a href="${esc(dnw(p))}" target="_blank" rel="noopener">다나와에서 최저가 보기 ›</a></div>`;
+  $('cta').innerHTML=(of.length?`<a href="${esc(safeUrl(of[0].link))}" target="_blank" rel="sponsored noopener">쿠팡에서 ${won(of[0].price)}에 사기</a>`:'')+`<div class="ctasub">${of.length&&p.src=='web'?(g2>0?`네이버 최저가보다 ${won(g2)} 비싸요 · `:'네이버 최저가 수준이에요 · '):''}<a href="${esc(dnw(p))}" target="_blank" rel="noopener">네이버에서 최저가 보기 ›</a></div>`;
   $('target').value=alarms[p.id]||Math.round((s.n>=14?s.p20:p.price*.93)/100)*100;
   showMine();
   for(const b of $('ptabs').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.d==days);
