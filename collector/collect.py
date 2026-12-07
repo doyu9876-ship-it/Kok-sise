@@ -28,7 +28,10 @@ BATCH_SIZE = int(os.environ.get("BATCH_SIZE") or 8)       # 1회 실행당 검�
 CALL_GAP = 4  # 검색 사이 간격(초)
 
 HISTORY_DAYS = 400   # 보관 기간
-MIN_DAYS_FOR_SIGNAL = 14  # 이보다 이력이 짧으면 '수집 중'
+MIN_DAYS_FOR_SIGNAL = 14  # 쿠팡(매일) 기록이 이보다 짧으면 '수집 중'
+MIN_WEB_POINTS = 4        # 다나와 최저가(주 1회 직접 입력) 기록이 이보다 적으면 '수집 중'
+# 다나와 최저가 입력표(구글 시트). '링크가 있는 모든 사용자: 뷰어'로 공유돼 있어야 읽을 수 있다.
+SHEET_ID = os.environ.get("SHEET_ID") or "1-qp0YTz9WMSKL54liBU98lKO1DVjkE5-CJE0OOL9OU4"
 
 
 def today():
@@ -128,6 +131,8 @@ def match(item, cfg, qty, ref):
     up = title.upper().replace(" ", "")
     if not any(k.upper().replace(" ", "") in up for k in cfg["include"]):
         return None
+    if not all(k.upper().replace(" ", "") in up for k in cfg.get("must", [])):
+        return None
     if any(k.upper().replace(" ", "") in up for k in cfg.get("exclude", []) + GLOBAL_EXCLUDE):
         return None
     try:
@@ -171,16 +176,17 @@ def pct(vals, p):
     return s[f] + (s[min(f + 1, len(s) - 1)] - s[f]) * (k - f)
 
 
-def stats(series, current):
+def stats(series, current, min_n=MIN_DAYS_FOR_SIGNAL):
     """series: [[날짜, 가격], ...] 최근 1년. 저점선=하위 20%, 고점선=상위 20%."""
-    vals = [v for _, v in series[-365:]]
+    cut = (datetime.now(KST).date() - timedelta(days=365)).isoformat()
+    vals = [v for d, v in series if d >= cut]
     if not vals:
         return {"days": 0, "signal": "collecting"}
     avg = sum(vals) / len(vals)
     low, high = pct(vals, 0.2), pct(vals, 0.8)
     st = {"days": len(vals), "avg": round(avg), "low": round(low), "high": round(high),
           "min": min(vals), "max": max(vals)}
-    if len(vals) < MIN_DAYS_FOR_SIGNAL:
+    if len(vals) < min_n:
         st["signal"] = "collecting"
     elif current <= low:
         st["signal"] = "low"
@@ -189,6 +195,64 @@ def stats(series, current):
     else:
         st["signal"] = "mid"
     return st
+
+
+# ---------- 다나와 최저가 입력표 ----------
+def parse_date(t):
+    """'2026-12-07', '2026. 12. 7', '2026/12/7', '12/7/2026' 모두 받아 'YYYY-MM-DD'로."""
+    t = (t or "").strip()
+    m = re.match(r"^(\d{4})\D+(\d{1,2})\D+(\d{1,2})", t)
+    if m:
+        y, mo, da = m.groups()
+    else:
+        m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})", t)
+        if not m:
+            return None
+        mo, da, y = m.groups()
+    try:
+        return datetime(int(y), int(mo), int(da)).date().isoformat()
+    except ValueError:
+        return None
+
+
+def read_sheet_csv(text):
+    """입력표 CSV → {ID: [[날짜, 가격], ...]}. 1행은 머리글, 5열부터 날짜 열."""
+    import csv, io
+    rows = list(csv.reader(io.StringIO(text)))
+    if not rows:
+        return {}
+    cols = [(i, parse_date(h)) for i, h in enumerate(rows[0])]
+    cols = [(i, d) for i, d in cols if d]
+    out = {}
+    for row in rows[1:]:
+        if not row or not row[0].strip():
+            continue
+        key, pts = row[0].strip(), {}
+        for i, d in cols:
+            if i < len(row):
+                v = re.sub(r"[^0-9]", "", row[i])
+                if v and int(v) > 0:
+                    pts[d] = int(v)
+        if pts:
+            out[key] = sorted([d, v] for d, v in pts.items())
+    return out
+
+
+def load_sheet():
+    if MOCK:
+        p = os.path.join(ROOT, "collector", "mock_sheet.csv")
+        return read_sheet_csv(open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+    if not SHEET_ID:
+        return {}
+    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv"
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            data = read_sheet_csv(r.read().decode("utf-8-sig"))
+        print(f"  입력표: {len(data)}개 항목, 기록 {sum(len(v) for v in data.values())}건")
+        return data
+    except Exception as e:
+        print(f"  ! 입력표를 읽지 못했습니다 (공유 설정 확인): {e}")
+        return None
 
 
 # ---------- 실행 ----------
@@ -253,32 +317,51 @@ def run(backfill=0):
     for key, *_ in todo[:done]:
         state["failCount"][key] = state["failCount"].get(key, 0) + 1 if key in failed else 0
 
-    # 전체 상품의 최신 상태로 latest.json 을 다시 만든다
+    # 다나와 최저가 입력표: 시트가 원본이라 매번 통째로 덮어쓴다 (못 읽으면 지난 기록 유지)
+    sheet = load_sheet()
+    if sheet is not None:
+        for k in [k for k in hist if k.endswith("@web")]:
+            del hist[k]
+        for k, series in sheet.items():
+            hist[k + "@web"] = series
+
+    # 전체 상품의 최신 상태로 latest.json 을 다시 만든다.
+    # 시세(가격·저점 판단)는 인터넷 최저가가 있으면 그것으로, 없으면 쿠팡 가격으로.
     out = []
     for cfg in products:
         key = cfg["id"]
-        series = hist.get(key, [])
+        cp, web = hist.get(key, []), hist.get(key + "@web", [])
+        series, src = (web, "web") if web else (cp, "coupang")
         if not series:
             continue
         price = series[-1][1]
-        st = stats(series, price)
+        min_n = MIN_WEB_POINTS if src == "web" else MIN_DAYS_FOR_SIGNAL
+        st = stats(series, price, min_n)
+        of = offers_all.get(key) or {}
+        coupang = None
+        if cp:
+            coupang = {"price": cp[-1][1], "unit": round(cp[-1][1] / cfg["qty"]), "checked": cp[-1][0],
+                       "link": next((o.get("link") for o in of.get("list", []) if o.get("link")), "")}
         box = None
-        if cfg.get("box") and hist.get(key + "@box"):
-            bs = hist[key + "@box"]
+        bweb, bcp = hist.get(key + "@box@web"), hist.get(key + "@box", [])
+        bs = bweb or bcp
+        if cfg.get("box") and bs:
             bo = (offers_all.get(key + "@box") or {}).get("list") or [{}]
             box = {"price": bs[-1][1], "qty": cfg["box"]["qty"], "unit": round(bs[-1][1] / cfg["box"]["qty"]),
-                   "mall": bo[0].get("mall", ""), "link": bo[0].get("link", "")}
-        of = offers_all.get(key) or {}
+                   "src": "web" if bweb else "coupang", "checked": bs[-1][0],
+                   "coupang": bcp[-1][1] if bcp else None, "link": bo[0].get("link", "")}
         age = (datetime.fromisoformat(d) - datetime.fromisoformat(series[-1][0])).days
-        pub = {k: cfg[k] for k in ("id", "brand", "model", "qty", "mat", "use", "spd", "grade", "tags", "desc")}
-        pub.update({"price": price, "unit": round(price / cfg["qty"]), **st, "offers": of.get("list", []),
+        pub = {k: cfg[k] for k in ("id", "brand", "model", "qty", "mat", "use", "spd", "grade", "tags", "desc", "query")}
+        pub.update({"price": price, "unit": round(price / cfg["qty"]), **st, "src": src, "minN": min_n,
+                    "coupang": coupang, "offers": of.get("list", []),
                     "image": next((o.get("image") for o in of.get("list", []) if o.get("image")), ""),
-                    "checked": series[-1][0], "stale": age > 2, "box": box, "history": series[-365:],
+                    "checked": series[-1][0], "stale": age > (14 if src == "web" else 2), "box": box,
+                    "history": series[-400:],
                     "newLow": st.get("signal") == "low" and prev_sig.get(key) != "low"})
         out.append(pub)
 
     latest = {"updated": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "mock": MOCK,
-              "source": "쿠팡", "products": out}
+              "source": "다나와 최저가(직접 확인) · 쿠팡", "products": out}
     os.makedirs(DATA, exist_ok=True)
     save(hist_path, hist)
     save(off_path, offers_all)
