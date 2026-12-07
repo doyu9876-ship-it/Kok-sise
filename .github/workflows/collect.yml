@@ -1,9 +1,7 @@
 name: 셔틀콕 시세 수집
 
 on:
-  schedule:
-    # 매시간 13분. 1회에 검색 8번만 하므로 22개 검색이 약 3시간에 한 바퀴 돈다
-    - cron: "13 * * * *"
+  # 실행은 외부 예약 서비스(cron-job.org)가 매시간 이 워크플로를 호출해서 시작한다
   workflow_dispatch: {}
 
 permissions:
@@ -27,6 +25,7 @@ jobs:
           COUPANG_ACCESS_KEY: ${{ secrets.COUPANG_ACCESS_KEY }}
           COUPANG_SECRET_KEY: ${{ secrets.COUPANG_SECRET_KEY }}
           COUPANG_SUB_ID: ${{ vars.COUPANG_SUB_ID }}
+          SHEET_ID: ${{ vars.SHEET_ID }}
         run: python collector/collect.py
 
       - name: 저점 알림 (텔레그램, 선택)
